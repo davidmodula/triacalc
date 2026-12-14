@@ -3,29 +3,42 @@
 @tailwind utilities;
 
 @layer base {
-  html, body {
+  html,
+  body {
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Contour de focus visible au clavier (accessibilité), discret au toucher */
+  :focus-visible {
+    outline: 2px solid #0ea5e9;
+    outline-offset: 2px;
+  }
+  svg [role='button']:focus-visible rect {
+    stroke: #0ea5e9;
+    stroke-width: 2.5;
   }
 }
 
-/* Safe area padding for mobile bottom bars */
+/* Marges de sécurité (encoche, barre d'accueil) */
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 .pt-safe {
-  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
 }
 
-/* Hide number input spinners */
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
-/* Crisp custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -34,6 +47,6 @@ input[type="number"]::-webkit-outer-spin-button {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.35);
   border-radius: 9999px;
 }

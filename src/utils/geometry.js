@@ -40,7 +40,6 @@ export function solveRightTriangle({ a, b, c, A, B }) {
   const hasA_ang = Number.isFinite(A)
   const hasB_ang = Number.isFinite(B)
 
-  // Validate positive values
   if ((hasA_side && a <= 0) || (hasB_side && b <= 0) || (hasC_side && c <= 0)) {
     return { error: 'Les longueurs des côtés doivent être supérieures à 0.' }
   }
@@ -51,7 +50,7 @@ export function solveRightTriangle({ a, b, c, A, B }) {
   const sideCount = (hasA_side ? 1 : 0) + (hasB_side ? 1 : 0) + (hasC_side ? 1 : 0)
   const angCount = (hasA_ang ? 1 : 0) + (hasB_ang ? 1 : 0)
 
-  // Special Angle/Slope-only conversion mode (0 sides, 1 angle/slope)
+  // Angle/Slope-only conversion mode (0 sides, 1 angle/slope)
   if (sideCount === 0 && angCount === 1) {
     const resolvedA = hasA_ang ? A : 90 - B
     const resolvedB = 90 - resolvedA
@@ -78,17 +77,11 @@ export function solveRightTriangle({ a, b, c, A, B }) {
   if (sideCount === 0 && angCount >= 2) {
     return { error: 'Entrez au moins un côté avec un angle/pente, ou un seul angle/pente pour convertir.' }
   }
-
   if (sideCount + angCount < 2) {
     return { error: 'Entrez 2 valeurs (ou 1 angle/pente seul pour convertir).' }
   }
-
   if (sideCount + angCount > 2) {
     return { error: 'Trop de données verrouillées : gardez exactement 2 valeurs (utilisez × pour en libérer une).' }
-  }
-
-  if (angCount === 2) {
-    return { error: 'Il faut au moins un côté connu pour calculer les dimensions du triangle.' }
   }
 
   // Case 1: 2 sides
@@ -96,19 +89,18 @@ export function solveRightTriangle({ a, b, c, A, B }) {
     if (hasA_side && hasB_side) {
       const hyp = Math.hypot(a, b)
       const angA = Math.atan2(a, b) * DEG
-      const angB = 90 - angA
-      return { solutions: [buildRightSolution(a, b, hyp, angA, angB)] }
+      return { solutions: [buildRightSolution(a, b, hyp, angA, 90 - angA)] }
     }
     if (hasA_side && hasC_side) {
       if (a >= c) return { error: "L'hypoténuse c doit être strictement plus grande que le côté a." }
-      const sideB = Math.sqrt(c * c - a * a)
-      const angA = Math.asin(clampUnit(a / c)) * DEG
+      const sideB = Math.sqrt((c - a) * (c + a))
+      const angA = Math.atan2(a, sideB) * DEG
       return { solutions: [buildRightSolution(a, sideB, c, angA, 90 - angA)] }
     }
     if (hasB_side && hasC_side) {
       if (b >= c) return { error: "L'hypoténuse c doit être strictement plus grande que le côté b." }
-      const sideA = Math.sqrt(c * c - b * b)
-      const angA = Math.acos(clampUnit(b / c)) * DEG
+      const sideA = Math.sqrt((c - b) * (c + b))
+      const angA = Math.atan2(sideA, b) * DEG
       return { solutions: [buildRightSolution(sideA, b, c, angA, 90 - angA)] }
     }
   }
@@ -119,19 +111,13 @@ export function solveRightTriangle({ a, b, c, A, B }) {
   const radA = resolvedA * RAD
 
   if (hasA_side) {
-    const sideB = a / Math.tan(radA)
-    const sideC = a / Math.sin(radA)
-    return { solutions: [buildRightSolution(a, sideB, sideC, resolvedA, resolvedB)] }
+    return { solutions: [buildRightSolution(a, a / Math.tan(radA), a / Math.sin(radA), resolvedA, resolvedB)] }
   }
   if (hasB_side) {
-    const sideA = b * Math.tan(radA)
-    const sideC = b / Math.cos(radA)
-    return { solutions: [buildRightSolution(sideA, b, sideC, resolvedA, resolvedB)] }
+    return { solutions: [buildRightSolution(b * Math.tan(radA), b, b / Math.cos(radA), resolvedA, resolvedB)] }
   }
   if (hasC_side) {
-    const sideA = c * Math.sin(radA)
-    const sideB = c * Math.cos(radA)
-    return { solutions: [buildRightSolution(sideA, sideB, c, resolvedA, resolvedB)] }
+    return { solutions: [buildRightSolution(c * Math.sin(radA), c * Math.cos(radA), c, resolvedA, resolvedB)] }
   }
 
   return { error: 'Combinaison de données impossible à résoudre.' }
@@ -159,6 +145,29 @@ function buildGeneralSolution(a, b, c, A, B, C) {
     heightC,
     slopes: null,
   }
+}
+
+/**
+ * Côté-Angle-Côté numériquement stable (triangles très plats ou en aiguille).
+ * x, y : côtés connus ; theta : angle compris entre eux (deg).
+ * Retourne z (côté opposé à theta), angX (opposé à x) et angY (opposé à y).
+ */
+function solveSASStable(x, y, theta) {
+  const t = theta * RAD
+  const sinHalf = Math.sin(t / 2)
+  // z² = (x − y)² + 4xy·sin²(θ/2)  — évite l'annulation de la loi des cosinus pour θ petit
+  const z = Math.sqrt((x - y) * (x - y) + 4 * x * y * sinHalf * sinHalf)
+  const angX = Math.atan2(x * Math.sin(t), y - x * Math.cos(t)) * DEG
+  const angY = 180 - theta - angX
+  return { z, angX, angY }
+}
+
+/** Angle opposé au côté a, par la formule de la demi-tangente (stable pour angles ~0° ou ~180°). */
+function angleFromSides(a, b, c) {
+  const s = (a + b + c) / 2
+  const num = Math.max(0, (s - b) * (s - c))
+  const den = Math.max(0, s * (s - a))
+  return 2 * Math.atan2(Math.sqrt(num), Math.sqrt(den)) * DEG
 }
 
 /**
@@ -201,11 +210,12 @@ export function solveGeneralTriangle({ a, b, c, A, B, C }) {
 
   // 1. SSS
   if (sideCount === 3) {
-    if (a + b <= c + EPS || a + c <= b + EPS || b + c <= a + EPS) {
+    const longest = Math.max(a, b, c)
+    if (a + b + c - longest <= longest * (1 + 1e-12)) {
       return { error: 'Ces 3 côtés ne peuvent pas former un triangle (la somme de 2 côtés doit dépasser le 3e).' }
     }
-    const angA = Math.acos(clampUnit((b * b + c * c - a * a) / (2 * b * c))) * DEG
-    const angB = Math.acos(clampUnit((a * a + c * c - b * b) / (2 * a * c))) * DEG
+    const angA = angleFromSides(a, b, c)
+    const angB = angleFromSides(b, c, a)
     const angC = 180 - angA - angB
     return { solutions: [buildGeneralSolution(a, b, c, angA, angB, angC)] }
   }
@@ -237,33 +247,28 @@ export function solveGeneralTriangle({ a, b, c, A, B, C }) {
 
   // 3. SAS or SSA (2 sides + 1 angle)
   if (sideCount === 2 && angCount === 1) {
-    // SAS cases
+    // SAS cases (angle compris entre les deux côtés)
     if (has.a && has.b && has.C) {
-      const sC = Math.sqrt(Math.max(0, a * a + b * b - 2 * a * b * Math.cos(C * RAD)))
-      const angA = Math.acos(clampUnit((b * b + sC * sC - a * a) / (2 * b * sC))) * DEG
-      const angB = 180 - angA - C
-      return { solutions: [buildGeneralSolution(a, b, sC, angA, angB, C)] }
+      const r = solveSASStable(a, b, C)
+      return { solutions: [buildGeneralSolution(a, b, r.z, r.angX, r.angY, C)] }
     }
     if (has.b && has.c && has.A) {
-      const sA = Math.sqrt(Math.max(0, b * b + c * c - 2 * b * c * Math.cos(A * RAD)))
-      const angB = Math.acos(clampUnit((sA * sA + c * c - b * b) / (2 * sA * c))) * DEG
-      const angC = 180 - A - angB
-      return { solutions: [buildGeneralSolution(sA, b, c, A, angB, angC)] }
+      const r = solveSASStable(b, c, A)
+      return { solutions: [buildGeneralSolution(r.z, b, c, A, r.angX, r.angY)] }
     }
     if (has.a && has.c && has.B) {
-      const sB = Math.sqrt(Math.max(0, a * a + c * c - 2 * a * c * Math.cos(B * RAD)))
-      const angA = Math.acos(clampUnit((sB * sB + c * c - a * a) / (2 * sB * c))) * DEG
-      const angC = 180 - angA - B
-      return { solutions: [buildGeneralSolution(a, sB, c, angA, B, angC)] }
+      const r = solveSASStable(a, c, B)
+      return { solutions: [buildGeneralSolution(a, r.z, c, r.angX, B, r.angY)] }
     }
 
     // SSA cases (potentially ambiguous -> 1 or 2 solutions!)
     const solveSSA = (knownSide1, knownAng1, knownSide2, mapFn) => {
       const sinAng2 = (knownSide2 * Math.sin(knownAng1 * RAD)) / knownSide1
-      if (sinAng2 > 1 + 1e-6) {
-        return { error: 'Triangle impossible : le côté opposé à l\'angle est trop court pour fermer le triangle.' }
+      if (sinAng2 > 1 + 1e-9) {
+        return { error: "Triangle impossible : le côté opposé à l'angle est trop court pour fermer le triangle." }
       }
-      const clamped = Math.min(1, sinAng2)
+      // sin à 1e-10 près de 1 : cas limite (angle droit), une seule solution
+      const clamped = sinAng2 >= 1 - 1e-10 ? 1 : sinAng2
       const ang2a = Math.asin(clamped) * DEG
       const ang2b = 180 - ang2a
 
@@ -275,7 +280,7 @@ export function solveGeneralTriangle({ a, b, c, A, B, C }) {
       const sols = []
       for (const ang2 of candidates) {
         const ang3 = 180 - knownAng1 - ang2
-        if (ang3 > 1e-5 && ang2 > 1e-5) {
+        if (ang3 > 1e-7 && ang2 > 1e-7) {
           const side3 = (knownSide1 * Math.sin(ang3 * RAD)) / Math.sin(knownAng1 * RAD)
           if (side3 > EPS) {
             sols.push(mapFn(knownSide1, knownSide2, side3, knownAng1, ang2, ang3))
@@ -316,8 +321,11 @@ export function solveGeneralTriangle({ a, b, c, A, B, C }) {
  * Elevation / Grade Level solver (all lengths in meters).
  */
 export function solveElevationTarget({ startElevM, distM, tanSlope, direction = 1 }) {
-  if (!Number.isFinite(startElevM) || !Number.isFinite(distM) || !Number.isFinite(tanSlope)) {
-    return { error: 'Veuillez remplir l’élévation de départ, la distance et la pente.' }
+  if (!Number.isFinite(startElevM) || !Number.isFinite(distM)) {
+    return { error: "Veuillez remplir l'élévation de départ et la distance horizontale." }
+  }
+  if (!Number.isFinite(tanSlope)) {
+    return { error: 'Pente invalide : entrez une valeur positive (un angle doit être inférieur à 90°).' }
   }
   if (distM <= 0) {
     return { error: 'La distance horizontale doit être supérieure à 0.' }

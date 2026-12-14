@@ -1,18 +1,37 @@
 <!doctype html>
-<html lang="fr" class="dark">
+<html lang="fr-CA">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <!-- maximum-scale=1 évite le zoom automatique d'iOS au focus des champs ; le pincer-zoomer reste possible -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1221" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Triacalc" />
+    <meta name="format-detection" content="telephone=no" />
     <meta name="description" content="Triacalc — Calculateur de triangles, pentes, conversions multi-unités et élévations hors-ligne." />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Triacalc</title>
+    <script>
+      // Applique le thème avant le premier affichage (évite le flash sombre en mode clair)
+      ;(function () {
+        try {
+          var s = JSON.parse(localStorage.getItem('triacalc_settings_v1') || '{}')
+          var dark = s.theme !== 'light'
+          var root = document.documentElement
+          if (dark) root.classList.add('dark')
+          root.style.colorScheme = dark ? 'dark' : 'light'
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#0b1221' : '#f1f5f9')
+        } catch (e) {
+          document.documentElement.classList.add('dark')
+        }
+      })()
+    </script>
   </head>
   <body class="bg-slate-100 dark:bg-[#0B1221] text-slate-900 dark:text-slate-100 antialiased selection:bg-sky-500/30">
+    <noscript>Triacalc nécessite JavaScript.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

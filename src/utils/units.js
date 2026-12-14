@@ -4,7 +4,7 @@ export const LENGTH_UNITS = [
   { id: 'mm', label: 'mm', name: 'Millimètres', toMeters: 0.001 },
   { id: 'pi', label: 'pi', name: 'Pieds (déc.)', toMeters: 0.3048 },
   { id: 'po', label: 'po', name: 'Pouces (déc.)', toMeters: 0.0254 },
-  { id: 'pi-po', label: 'pi-po', name: "Pieds-pouces (1/16\")", toMeters: 0.3048 },
+  { id: 'pi-po', label: 'pi-po', name: 'Pieds-pouces (fract.)', toMeters: 0.3048 },
 ]
 
 export const AREA_UNITS = [
@@ -39,9 +39,22 @@ export function gcd(a, b) {
   return x || 1
 }
 
+/** Trim, collapse whitespace (incl. espaces insécables) and turn decimal commas into points. */
 export function normalizeNumberStr(str) {
   if (typeof str !== 'string') return String(str ?? '')
   return str.trim().replace(/\s+/g, ' ').replace(/,/g, '.')
+}
+
+/**
+ * Normalise the many apostrophe / quote characters produced by mobile keyboards
+ * (iOS « ponctuation intelligente », accent grave, prime…) and treat two apostrophes as
+ * the inch mark: 14'' -> 14".
+ */
+export function normalizeQuotes(str) {
+  return String(str ?? '')
+    .replace(/[‘’‚′ʼ`´]/g, "'")
+    .replace(/[“”„″«»]/g, '"')
+    .replace(/''/g, '"')
 }
 
 /**
@@ -52,17 +65,32 @@ export function formatNumber(val, precision = 2, { fixed = false } = {}) {
   if (val === null || val === undefined || !Number.isFinite(val)) return ''
   const p = Math.max(0, Math.min(6, precision))
   const rounded = Math.abs(val) < 1e-10 ? 0 : val
-  if (fixed) {
-    return rounded.toFixed(p).replace('.', ',')
-  }
-  const fixedStr = rounded.toFixed(p)
-  const trimmed = p > 0 ? fixedStr.replace(/\.?0+$/, '') : fixedStr
-  const clean = trimmed === '-0' ? '0' : trimmed
-  return clean.replace('.', ',')
+  let str = rounded.toFixed(p)
+  if (/^-0(\.0+)?$/.test(str)) str = str.slice(1) // pas de « -0,000 »
+  if (!fixed && p > 0) str = str.replace(/\.?0+$/, '')
+  if (str === '-0') str = '0'
+  return str.replace('.', ',')
 }
 
 /**
- * Parse a simple fraction or mixed number like "3/8", "6 3/8", "6-3/8", "6.375"
+ * Number of decimals needed so that `val` keeps at least `minSig` significant digits,
+ * never fewer than `precision` (setting) and never more than 6.
+ * ex. 0,017455 at precision 2 -> 4 decimals -> « 0,0175 ».
+ */
+export function sigDecimals(val, precision = 2, minSig = 3) {
+  if (!Number.isFinite(val) || val === 0) return precision
+  const mag = Math.floor(Math.log10(Math.abs(val)))
+  const needed = minSig - 1 - mag
+  return Math.max(0, Math.min(6, Math.max(precision, needed)))
+}
+
+export function formatSig(val, precision = 2, minSig = 3) {
+  return formatNumber(val, sigDecimals(val, precision, minSig))
+}
+
+/**
+ * Parse a simple number, a fraction or a mixed number:
+ * "3/8", "6 3/8", "6-3/8", "6.375", "6,375", "1 250,5" (séparateur de milliers espace).
  */
 export function parseSimpleOrFraction(str) {
   const s = normalizeNumberStr(str)
@@ -75,7 +103,7 @@ export function parseSimpleOrFraction(str) {
     const num = parseFloat(mixed[2])
     const den = parseFloat(mixed[3])
     if (den === 0) return NaN
-    const sign = whole < 0 || s.startsWith('-') ? -1 : 1
+    const sign = s.startsWith('-') ? -1 : 1
     return sign * (Math.abs(whole) + num / den)
   }
 
@@ -88,25 +116,27 @@ export function parseSimpleOrFraction(str) {
     return num / den
   }
 
+  // Thousands separated by spaces: "1 250" or "1 250.5"
+  if (/^[+-]?\d{1,3}( \d{3})+(\.\d+)?$/.test(s)) {
+    return Number(s.replace(/ /g, ''))
+  }
+
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN
   const n = Number(s)
   return Number.isFinite(n) ? n : NaN
 }
 
 /**
  * Parse a feet-inches string into meters.
- * Supports:
- * - "14' 6 3/8\"" | "14'6 3/8" | "14' 6.5\"" | "14'6\""
- * - "14'" (feet only)
- * - "6 3/8\"" | "8.5\"" (inches only)
- * - "14 6 3/8" (feet inches fraction)
- * - "14 6" (feet inches)
- * - "14.5" (decimal feet fallback)
+ * Avec symboles :
+ *   14' 6 3/8"  |  14'6 3/8  |  14'-6 3/8"  |  14' - 6"  |  14'  |  6 3/8"  |  3/4"  |  14''(=14")
+ * Sans symboles :
+ *   "14 6 3/8" -> 14 pi 6 3/8 po      "14 6" -> 14 pi 6 po (pouces < 12)
+ *   "6 3/8" / "6-3/8" / "3/4" -> pouces (une fraction désigne toujours des pouces)
+ *   "14.5" / "14,5" -> pieds décimaux
  */
 export function parseFeetInchesToMeters(raw) {
-  const s = normalizeNumberStr(raw)
-    .replace(/[’′]/g, "'")
-    .replace(/[”″]/g, '"')
-    .trim()
+  const s = normalizeQuotes(normalizeNumberStr(raw)).trim()
   if (!s) return NaN
 
   const isNeg = s.startsWith('-')
@@ -116,38 +146,52 @@ export function parseFeetInchesToMeters(raw) {
   let totalInches = NaN
 
   if (body.includes("'")) {
-    const parts = body.split("'")
-    const ftPart = parts[0].trim()
-    const inPart = (parts[1] || '').replace(/"/g, '').trim()
+    const idx = body.indexOf("'")
+    const ftPart = body.slice(0, idx).trim()
+    const rest = body.slice(idx + 1)
+    if (rest.includes("'")) return NaN
+    // Le trait d'union après les pieds est un séparateur (14'-6"), jamais un signe moins.
+    const inPart = rest.replace(/"\s*$/, '').trim().replace(/^-\s*/, '')
+    if (inPart.includes('"') || inPart.startsWith('-')) return NaN
     const ft = ftPart ? parseSimpleOrFraction(ftPart) : 0
     const inc = inPart ? parseSimpleOrFraction(inPart) : 0
-    if (!Number.isFinite(ft) || !Number.isFinite(inc)) return NaN
+    if (!Number.isFinite(ft) || !Number.isFinite(inc) || ft < 0 || inc < 0) return NaN
     totalInches = ft * 12 + inc
   } else if (body.includes('"')) {
-    const inPart = body.replace(/"/g, '').trim()
+    const inPart = body.replace(/"\s*$/, '').trim()
+    if (inPart.includes('"')) return NaN
     const inc = parseSimpleOrFraction(inPart)
-    if (!Number.isFinite(inc)) return NaN
+    if (!Number.isFinite(inc) || inc < 0) return NaN
     totalInches = inc
   } else {
-    // Space separated: "14 6 3/8" or "14 6" or single number "14.5"
     const tokens = body.split(/\s+/)
-    if (tokens.length === 3 && tokens[2].includes('/')) {
-      const ft = Number(tokens[0])
-      const inc = Number(tokens[1])
+    if (tokens.length === 1) {
+      if (tokens[0].includes('/')) {
+        // "3/4" ou "6-3/8" : pouces
+        const inc = parseSimpleOrFraction(tokens[0])
+        if (Number.isFinite(inc) && inc >= 0) totalInches = inc
+      } else {
+        const ft = parseSimpleOrFraction(tokens[0])
+        if (Number.isFinite(ft) && ft >= 0) totalInches = ft * 12
+      }
+    } else if (tokens.length === 2) {
+      if (tokens[1].includes('/')) {
+        // "6 3/8" : pouces + fraction
+        const inc = parseSimpleOrFraction(body)
+        if (Number.isFinite(inc) && inc >= 0) totalInches = inc
+      } else {
+        const ft = parseSimpleOrFraction(tokens[0])
+        const inc = parseSimpleOrFraction(tokens[1])
+        if (Number.isFinite(ft) && Number.isFinite(inc) && ft >= 0 && inc >= 0 && inc < 12) {
+          totalInches = ft * 12 + inc
+        }
+      }
+    } else if (tokens.length === 3 && tokens[2].includes('/') && !tokens[1].includes('/')) {
+      const ft = parseSimpleOrFraction(tokens[0])
+      const inc = parseSimpleOrFraction(tokens[1])
       const frac = parseSimpleOrFraction(tokens[2])
-      if ([ft, inc, frac].every(Number.isFinite)) {
+      if ([ft, inc, frac].every(Number.isFinite) && ft >= 0 && inc >= 0 && inc < 12 && frac >= 0 && frac < 1) {
         totalInches = ft * 12 + inc + frac
-      }
-    } else if (tokens.length === 2 && !tokens[1].includes('/')) {
-      const ft = Number(tokens[0])
-      const inc = Number(tokens[1])
-      if (Number.isFinite(ft) && Number.isFinite(inc)) {
-        totalInches = ft * 12 + inc
-      }
-    } else {
-      const ft = parseSimpleOrFraction(body)
-      if (Number.isFinite(ft)) {
-        totalInches = ft * 12
       }
     }
   }
@@ -175,9 +219,9 @@ export function parseLengthToMeters(raw, unit = 'm') {
  */
 export function formatMetersToFeetInches(meters, denom = 16) {
   if (!Number.isFinite(meters)) return ''
-  const sign = meters < -1e-9 ? '-' : ''
   const totalInches = Math.abs(meters) / 0.0254
-  let totalTicks = Math.round(totalInches * denom)
+  const totalTicks = Math.round(totalInches * denom)
+  const sign = meters < 0 && totalTicks > 0 ? '-' : ''
 
   const inchesWhole = Math.floor(totalTicks / denom)
   const remTicks = totalTicks % denom
@@ -192,9 +236,7 @@ export function formatMetersToFeetInches(meters, denom = 16) {
   }
 
   if (feet > 0) {
-    if (inches === 0 && !fracStr) return `${sign}${feet}' 0"`
     if (!fracStr) return `${sign}${feet}' ${inches}"`
-    if (inches === 0) return `${sign}${feet}' 0 ${fracStr}"`
     return `${sign}${feet}' ${inches} ${fracStr}"`
   }
 
@@ -217,6 +259,11 @@ export function formatMeters(meters, unit = 'm', precision = 2, fracDenom = 16, 
   return formatNumber(val, precision, opts)
 }
 
+/** Unit suffix to append after a formatted length (pi-po already carries ' and "). */
+export function unitSuffix(unit) {
+  return unit === 'pi-po' ? '' : ` ${unit}`
+}
+
 /**
  * Convert square meters to target area unit.
  */
@@ -235,26 +282,31 @@ export function parseAreaToSqM(raw, unit = 'm2') {
 
 /**
  * Parse angle input in deg, dms, rad, or grad into decimal degrees.
+ * Le format DMS est détecté automatiquement (°, ', ", d) quel que soit le réglage.
+ * En DMS, minutes et secondes doivent être < 60 (sinon NaN).
  */
 export function parseAngleToDeg(raw, unit = 'deg') {
-  const s = normalizeNumberStr(String(raw ?? ''))
+  const s = normalizeQuotes(normalizeNumberStr(String(raw ?? '')))
   if (!s) return NaN
 
-  // Check if user entered explicit DMS format regardless of setting
   if (unit === 'dms' || /[°'"]|d/i.test(s)) {
     const isNeg = s.startsWith('-')
     const clean = s.replace(/^[+-]/, '').trim()
-    // Extract numbers from DMS formats like "6° 07' 12\"", "6 7 12", "6d7m12s"
+    if (/[^\d.\s°'"dmsDMS]/.test(clean)) return NaN
     const nums = clean.match(/\d+(?:\.\d+)?/g)
-    if (!nums || nums.length === 0) return NaN
-    const d = Number(nums[0]) || 0
-    const m = Number(nums[1]) || 0
-    const sec = Number(nums[2]) || 0
+    if (!nums || nums.length === 0 || nums.length > 3) return NaN
+    const d = Number(nums[0])
+    const m = nums.length > 1 ? Number(nums[1]) : 0
+    const sec = nums.length > 2 ? Number(nums[2]) : 0
+    if (![d, m, sec].every(Number.isFinite)) return NaN
+    if (m >= 60 || sec >= 60) return NaN
+    // Une valeur décimale ne peut être suivie d'une sous-unité (ex. 6,5° 30')
+    if ((nums.length > 1 && !Number.isInteger(d)) || (nums.length > 2 && !Number.isInteger(m))) return NaN
     const deg = d + m / 60 + sec / 3600
     return isNeg ? -deg : deg
   }
 
-  const val = Number(s)
+  const val = parseSimpleOrFraction(s)
   if (!Number.isFinite(val)) return NaN
 
   if (unit === 'rad') return (val * 180) / Math.PI
@@ -267,11 +319,11 @@ export function parseAngleToDeg(raw, unit = 'deg') {
  */
 export function formatDegToDMS(deg, secDecimals = 0) {
   if (!Number.isFinite(deg)) return ''
-  const sign = deg < -1e-9 ? '-' : ''
   const absDeg = Math.abs(deg)
 
   const scale = Math.pow(10, secDecimals)
-  let totalSecUnits = Math.round(absDeg * 3600 * scale)
+  const totalSecUnits = Math.round(absDeg * 3600 * scale)
+  const sign = deg < 0 && totalSecUnits > 0 ? '-' : ''
 
   const totalSec = Math.floor(totalSecUnits / scale)
   const secFrac = totalSecUnits % scale
@@ -300,34 +352,40 @@ export function formatAngle(deg, unit = 'deg', precision = 2) {
   return formatNumber(deg, precision)
 }
 
+/** Suffix shown after a formatted angle. */
+export function angleSuffix(unit) {
+  if (unit === 'deg') return '°'
+  if (unit === 'dms') return ''
+  return ` ${unit}`
+}
+
 /**
  * Parse a ratio input like "9,33:1", "2:1", "1:10", or plain "9,33".
  * Returns tan(angle) = vertical / horizontal.
+ * - Mode H:V : "2:1" = 2 horizontal pour 1 vertical.
+ * - Mode V:H : "1:10" = 1 vertical pour 10 horizontal.
+ * - Nombre seul : horizontal pour 1 vertical, dans les deux modes.
  */
 export function parseRatioToTan(raw, ratioMode = 'HV') {
   const s = normalizeNumberStr(String(raw ?? ''))
   if (!s) return NaN
 
   if (s.includes(':')) {
-    const parts = s.split(':').map((p) => Number(p.trim()))
+    const parts = s.split(':').map((p) => parseSimpleOrFraction(p.trim()))
     if (parts.length !== 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) return NaN
     if (parts[0] <= 0 || parts[1] <= 0) return NaN
-    // HV mode: left is H, right is V -> tan = V / H
-    // VH mode: left is V, right is H -> tan = V / H
     return ratioMode === 'HV' ? parts[1] / parts[0] : parts[0] / parts[1]
   }
 
-  const n = Number(s)
+  const n = parseSimpleOrFraction(s)
   if (!Number.isFinite(n) || n <= 0) return NaN
-  // In HV mode ("X : 1"), n is horizontal run per 1 vertical -> tan = 1 / n
-  // In VH mode ("1 : X"), n is horizontal run per 1 vertical -> tan = 1 / n
   return 1 / n
 }
 
+/** Ratio formatted with at least 3 significant digits (ex. 89° -> « 0,0175 : 1 »). */
 export function formatRatioFromTan(tanVal, ratioMode = 'HV', precision = 2) {
   if (!Number.isFinite(tanVal) || tanVal <= 1e-9) return ''
-  const runPerUnitRise = 1 / tanVal
-  const numStr = formatNumber(runPerUnitRise, precision)
+  const numStr = formatSig(1 / tanVal, precision)
   return ratioMode === 'HV' ? `${numStr} : 1` : `1 : ${numStr}`
 }
 
@@ -353,9 +411,4 @@ export function angleToSlopes(deg) {
     slopeFactor: 1 / cos,
     tan,
   }
-}
-
-export function nextUnitInList(list, currentId) {
-  const idx = list.findIndex((item) => item.id === currentId)
-  return list[(idx + 1) % list.length].id
 }
