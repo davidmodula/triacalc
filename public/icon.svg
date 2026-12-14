@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1221"/>
+      <stop offset="55%" stop-color="#111C33"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="58%" cy="56%" r="54%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#10B981" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0B1221" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="triFill" x1="15%" y1="85%" x2="88%" y2="15%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#0F2942" stop-opacity="0.76"/>
+    </linearGradient>
+    <clipPath id="clipBg">
+      <rect x="0" y="0" width="512" height="512" rx="112" ry="112"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#clipBg)">
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <rect width="512" height="512" fill="url(#glow)"/>
+    <g stroke="#94A3B8" stroke-opacity="0.08" stroke-width="1.5">
+      <line x1="64" y1="0" x2="64" y2="512"/>
+      <line x1="128" y1="0" x2="128" y2="512"/>
+      <line x1="192" y1="0" x2="192" y2="512"/>
+      <line x1="256" y1="0" x2="256" y2="512"/>
+      <line x1="320" y1="0" x2="320" y2="512"/>
+      <line x1="384" y1="0" x2="384" y2="512"/>
+      <line x1="448" y1="0" x2="448" y2="512"/>
+      <line x1="0" y1="64" x2="512" y2="64"/>
+      <line x1="0" y1="128" x2="512" y2="128"/>
+      <line x1="0" y1="192" x2="512" y2="192"/>
+      <line x1="0" y1="256" x2="512" y2="256"/>
+      <line x1="0" y1="320" x2="512" y2="320"/>
+      <line x1="0" y1="384" x2="512" y2="384"/>
+      <line x1="0" y1="448" x2="512" y2="448"/>
+    </g>
+    <circle cx="78" cy="418" r="112" fill="none" stroke="#38BDF8" stroke-opacity="0.16" stroke-width="2.5" stroke-dasharray="6 8"/>
+    <polygon points="78,418 424,418 424,84" fill="url(#triFill)"/>
+    <rect x="378" y="372" width="46" height="46" fill="#10B981" fill-opacity="0.20"/>
+    <polyline points="378,418 378,372 424,372" fill="none" stroke="#34D399" stroke-width="6.5" stroke-linejoin="round"/>
+    <path d="M 156,418 A 78,78 0 0,0 134.2,363.9" fill="none" stroke="#38BDF8" stroke-width="6" stroke-linecap="round" stroke-opacity="0.88"/>
+    <g stroke="#38BDF8" stroke-opacity="0.34" stroke-width="3" stroke-linecap="round">
+      <line x1="184" y1="418" x2="184" y2="405"/>
+      <line x1="224" y1="418" x2="224" y2="401"/>
+      <line x1="264" y1="418" x2="264" y2="405"/>
+      <line x1="304" y1="418" x2="304" y2="401"/>
+      <line x1="344" y1="418" x2="344" y2="405"/>
+    </g>
+    <line x1="78" y1="418" x2="424" y2="418" stroke="#38BDF8" stroke-width="20" stroke-linecap="round"/>
+    <line x1="424" y1="418" x2="424" y2="84" stroke="#10B981" stroke-width="20" stroke-linecap="round"/>
+    <line x1="78" y1="418" x2="424" y2="84" stroke="#F59E0B" stroke-width="20" stroke-linecap="round"/>
+    <circle cx="78" cy="418" r="14" fill="#0B1221" stroke="#F8FAFC" stroke-width="6"/>
+    <circle cx="424" cy="418" r="14" fill="#0B1221" stroke="#34D399" stroke-width="6"/>
+    <circle cx="424" cy="84" r="14" fill="#0B1221" stroke="#F59E0B" stroke-width="6"/>
+    <g>
+      <path d="M 294,274 C 294,251 312,236 335,236 C 358,236 374,250 374,270 C 374,286 364,295 351,303 C 340,310 335,315 335,327 L 335,332"
+            fill="none" stroke="#0B1221" stroke-width="31" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.55"/>
+      <path d="M 294,274 C 294,251 312,236 335,236 C 358,236 374,250 374,270 C 374,286 364,295 351,303 C 340,310 335,315 335,327 L 335,332"
+            fill="none" stroke="#F8FAFC" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="335" cy="365" r="13.5" fill="#F59E0B"/>
+      <circle cx="335" cy="365" r="5.5" fill="#FEF3C7"/>
+    </g>
+  </g>
+</svg>
